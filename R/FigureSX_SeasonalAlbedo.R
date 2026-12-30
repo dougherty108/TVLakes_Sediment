@@ -21,7 +21,8 @@ ggplot(albedo) +
   geom_path(aes(x = fakedate, y = sed_mean, group = as.factor(wateryear), col = as.factor(wateryear))) +
   geom_point(aes(x = fakedate, y = sed_mean, group = as.factor(wateryear), col = as.factor(wateryear))) +
   scale_color_manual(values = usecolors) +
-  facet_wrap(~lake)
+  facet_wrap(~lake) + 
+  theme_bw(base_size = 9)
 
 ggplot(albedo) +
   geom_path(aes(x = fakedate, y = albedo.predict.wholelake, group = as.factor(wateryear), col = as.factor(wateryear))) +

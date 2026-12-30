@@ -29,7 +29,7 @@ ice = read_csv('Data/mcmlter-lake-ice_thickness-20250218_0_2025.csv') |>
   rename(lake = location_name) |> 
   filter(lake %in% c('East Lake Bonney', 'West Lake Bonney', 
                      'Lake Fryxell', 'Lake Hoare')) |> 
-  filter(year(date_time) >= 2012) |> 
+  filter(year(date_time) >= 1999) |> 
   mutate(year = year(date_time), month = month(date_time)) |> 
   filter(is.na(comments) | !str_detect(comments, "B-011")) # Filter out B-011 measurements in another location
 

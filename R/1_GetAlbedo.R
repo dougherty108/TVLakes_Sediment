@@ -61,7 +61,23 @@ baddates = as.Date(c( '2016-12-08', '2017-01-09', '2018-12-25', '2019-12-10', '2
   # filter(!date %in% baddates) |>
 #   left_join(sed.wholelake)
 
-sed = read_csv('DataOut/sedimentResults.csv') |> 
+# New record (1999 on, Landsat 7 and 8) from Python/all_lakes_SMA_20261229.ipynb, which already includes B2mean.
+# Without that file, use the earlier 2016-2024 results, and B2mean from the RGBscenes files further down.
+if (file.exists('DataOut/albedo_inputs.csv')) {
+  sed = read_csv('DataOut/albedo_inputs.csv') |> 
+    filter(!is.na(sed_mean), !is.na(B2mean), lake_seen_pct >= 50) |> # skip scenes where most of the lake is missing
+    dplyr::select(date, lake, sed_mean, sed_mean_bb, B2mean, satellite)
+  message('albedo_inputs.csv: ', nrow(sed), ' usable rows, ', min(sed$date), ' to ', max(sed$date))
+  # Colab saves this file in stages, oldest scenes first, so a copy made too early stops partway through
+  if (max(sed$date) < as.Date('2024-12-21')) {
+    stop('albedo_inputs.csv is incomplete: it ends on ', max(sed$date), '. Let the Colab cell finish, then copy the file again.')
+  }
+} else {
+  message('DataOut/albedo_inputs.csv not found. Using the earlier 2016-2024 results.')
+  sed = read_csv('DataOut/sedimentResults.csv')
+}
+
+sed = sed |> 
     mutate(wateryear = if_else(month(date) >= 10, year(date) + 1, year(date))) |>
     filter(!date %in% baddates)
 
@@ -134,7 +150,7 @@ plotMatch <- function(lake, seddate, albedodate) {
   # Convert sf points to SpatVector (terra format)
   points_vect <- vect(points_within)
   # Extract raster values at point locations
-  vals <- extract(FRY_project_SMA, points_vect)
+  vals <- terra::extract(FRY_project_SMA, points_vect)
   # Step 3: Combine with original point attributes
   points_with_vals <- cbind(points_within, vals[,-1]) |>   # Remove ID column from extract()
     mutate(sed.date = as.Date(seddate), albedo.date = as.Date(albedo.date))
@@ -157,7 +173,7 @@ plotMatch <- function(lake, seddate, albedodate) {
 albedoMatch.FRY.list = list()
 albedoMatch.BON.list = list()
 albedoMatch.HOA.list = list()
-for (i in 1:nrow(unique.dates)) {
+for (i in seq_len(nrow(unique.dates))) {
   albedoMatch.FRY.list[[i]] = plotMatch(lake = 'FRY', seddate = as.character(unique.dates[[i,2]]), albedodate = as.character(unique.dates[[i,1]]))
   albedoMatch.BON.list[[i]] = plotMatch(lake = 'BON', seddate = as.character(unique.dates[[i,2]]), albedodate = as.character(unique.dates[[i,1]]))
   albedoMatch.HOA.list[[i]] = plotMatch('HOA', as.character(unique.dates[[i,2]]), as.character(unique.dates[[i,1]]))
@@ -198,32 +214,51 @@ RGB.LF = read_csv('DataOut/RGBscenes_LF.csv')
 RGB.LH = read_csv('DataOut/RGBscenes_LH.csv')
 RGB.LB = read_csv('DataOut/RGBscenes_LB.csv')
 
-albedoMatch.FRY = bind_rows(albedoMatch.FRY.list) |> mutate(lake = 'Lake Fryxell') |>
-  left_join(RGB.LF |> dplyr::select(-lake))
-summary(lm(albedo ~ ice_endmember + B2mean, data = albedoMatch.FRY))
-a.LF.model = lm(albedo ~ ice_endmember + B2mean, data = albedoMatch.FRY)
-# predict albedo for existing data 
-albedoMatch.FRY = albedoMatch.FRY |> bind_cols(albedo.predict = predict(a.LF.model, newdata = albedoMatch.FRY))
-ggplot(albedoMatch.FRY) + geom_point(aes(x = albedo.predict, albedo, col = sed.date)) +
-  geom_abline()
+# Albedo models: albedo = intercept + ice fraction + mean blue reflectance (B2mean)
+# These are the fitted models as published. They are used as they are if the matchup maps are not on this computer.
+coef.LF = c(-0.4005, 0.3944, 1.1088) # Lake Fryxell, also used for Lake Hoare
+coef.LB = c(-0.2420, 0.2806, 0.8130) # Lake Bonney
 
-albedoMatch.BON = bind_rows(albedoMatch.BON.list) |> mutate(lake = 'Lake Bonney') |> 
-  left_join(RGB.LB |> dplyr::select(-lake)) |> 
-  filter(albedo.date != as.Date('2017-11-22'))
-summary(lm(albedo ~ ice_endmember + B2mean, data = albedoMatch.BON))
-a.LB.model = lm(albedo ~ ice_endmember + B2mean, data = albedoMatch.BON)
-# predict albedo for existing data 
-albedoMatch.BON = albedoMatch.BON |> bind_cols(albedo.predict = predict(a.LB.model, newdata = albedoMatch.BON))
-ggplot(albedoMatch.BON) + geom_point(aes(x = albedo.predict, albedo, col = sed.date)) +
-  geom_abline()
+# The matchup needs the SMA maps in Data/landsat/20250325 (too large for GitHub)
+if (length(albedoMatch.FRY.list) > 0 & length(albedoMatch.BON.list) > 0 & length(albedoMatch.HOA.list) > 0) {
+  albedoMatch.FRY = bind_rows(albedoMatch.FRY.list) |> mutate(lake = 'Lake Fryxell') |>
+    left_join(RGB.LF |> dplyr::select(-lake))
+  print(summary(lm(albedo ~ ice_endmember + B2mean, data = albedoMatch.FRY)))
+  a.LF.model = lm(albedo ~ ice_endmember + B2mean, data = albedoMatch.FRY)
+  # predict albedo for existing data 
+  albedoMatch.FRY = albedoMatch.FRY |> bind_cols(albedo.predict = predict(a.LF.model, newdata = albedoMatch.FRY))
+  print(ggplot(albedoMatch.FRY) + geom_point(aes(x = albedo.predict, albedo, col = sed.date)) +
+    geom_abline())
+
+  albedoMatch.BON = bind_rows(albedoMatch.BON.list) |> mutate(lake = 'Lake Bonney') |> 
+    left_join(RGB.LB |> dplyr::select(-lake)) |> 
+    filter(albedo.date != as.Date('2017-11-22'))
+  print(summary(lm(albedo ~ ice_endmember + B2mean, data = albedoMatch.BON)))
+  a.LB.model = lm(albedo ~ ice_endmember + B2mean, data = albedoMatch.BON)
+  # predict albedo for existing data 
+  albedoMatch.BON = albedoMatch.BON |> bind_cols(albedo.predict = predict(a.LB.model, newdata = albedoMatch.BON))
+  print(ggplot(albedoMatch.BON) + geom_point(aes(x = albedo.predict, albedo, col = sed.date)) +
+    geom_abline())
 
 
-albedoMatch.HOA = bind_rows(albedoMatch.HOA.list) |> mutate(lake = 'Lake Hoare')|>
-  left_join(RGB.LF |> dplyr::select(-lake))
-summary(lm(albedo ~ ice_endmember + B2mean, data = albedoMatch.HOA))
-a.LH.model = lm(albedo ~ ice_endmember + B2mean, data = albedoMatch.HOA)
-# predict albedo for existing data 
-albedoMatch.HOA = albedoMatch.HOA |> bind_cols(albedo.predict = predict(a.LH.model, newdata = albedoMatch.HOA))
+  albedoMatch.HOA = bind_rows(albedoMatch.HOA.list) |> mutate(lake = 'Lake Hoare')|>
+    left_join(RGB.LF |> dplyr::select(-lake))
+  print(summary(lm(albedo ~ ice_endmember + B2mean, data = albedoMatch.HOA)))
+  a.LH.model = lm(albedo ~ ice_endmember + B2mean, data = albedoMatch.HOA)
+  # predict albedo for existing data 
+  albedoMatch.HOA = albedoMatch.HOA |> bind_cols(albedo.predict = predict(a.LH.model, newdata = albedoMatch.HOA))
+
+  # Use the models that were just fitted
+  coef.LF = coef(a.LF.model)
+  coef.LB = coef(a.LB.model)
+} else {
+  message('No SMA maps found in Data/landsat/20250325 for these image dates: ', paste(unique.dates$date.sed, collapse = ', '),
+          '\nSkipping the albedo box matchup and using the published models.')
+}
+
+predictAlbedo <- function(coefs, df) {
+  unname(coefs[1] + coefs[2] * df$ice_endmember + coefs[3] * df$B2mean)
+}
 
 # # Overall model using Lake Fryxell and Lake Bonney
 # albedoMatch.FRYBON = albedoMatch.FRY |> bind_rows(albedoMatch.BON)
@@ -242,28 +277,33 @@ RGB.join = RGB.LB |> dplyr::select(lake, sed.date, B2mean) |> mutate(lake = 'Wes
   # bind_rows(RGB.LH |> dplyr::select(lake, sed.date, B2mean)) |> 
   bind_rows(RGB.LF |> dplyr::select(lake, sed.date, B2mean))
 
+# Add blue reflectance, unless it is already there (new record)
+addBlue <- function(df) {
+  if ('B2mean' %in% names(df)) df else left_join(df, RGB.join)
+}
+
 # Lake Hoare and Fryxell scenes
 sed.LFLH = sed |> 
   filter(lake %in% c('Lake Fryxell', 'Lake Hoare')) |> 
   rename(sed.date = date) |> 
   mutate(ice_endmember = 1-sed_mean) |> 
-  left_join(RGB.join) |> 
+  addBlue() |> 
   mutate(month = month(sed.date, label = TRUE)) |> 
   mutate(month = factor(month, levels = c('Oct','Nov','Dec','Jan','Feb'))) %>%
-  mutate(albedo.predict.wholelake = predict(a.LF.model, newdata = .)) |> 
+  mutate(albedo.predict.wholelake = predictAlbedo(coef.LF, .)) |> 
   mutate(ice_endmember = 1-sed_mean_bb) %>%
-  mutate(albedo.predict.bb = predict(a.LF.model, newdata = .))
+  mutate(albedo.predict.bb = predictAlbedo(coef.LF, .))
 
 sed.LB = sed |> 
   filter(!lake %in% c('Lake Fryxell', 'Lake Hoare')) |> 
   rename(sed.date = date) |> 
   mutate(ice_endmember = 1-sed_mean) |> 
-  left_join(RGB.join) |> 
+  addBlue() |> 
   mutate(month = month(sed.date, label = TRUE)) |> 
   mutate(month = factor(month, levels = c('Oct','Nov','Dec','Jan','Feb'))) %>%
-  mutate(albedo.predict.wholelake = predict(a.LB.model, newdata = .)) |> 
+  mutate(albedo.predict.wholelake = predictAlbedo(coef.LB, .)) |> 
   mutate(ice_endmember = 1-sed_mean_bb) %>%
-  mutate(albedo.predict.bb = predict(a.LF.model, newdata = .))
+  mutate(albedo.predict.bb = predictAlbedo(coef.LF, .))
 
 
 # sed.RGB = sed |>

@@ -43,7 +43,7 @@ p.ice2 = ggplot(mcmIce, aes(date_time, z_water_m)) +
               se = T, color = 'black', method = 'gam') + 
   scale_fill_manual(values = c('#238a9e','#4ea35e','#d9d138','#eba534','#eb4034','#853939')) +
   facet_wrap(vars(lake), nrow = 1) + 
-  xlim(as.Date('2016-10-01'), as.Date('2025-02-01')) +
+  xlim(as.Date('1998-10-01'), as.Date('2025-02-01')) +
   xlab("Date") + 
   ylab("Ice Thickness (m)") +
   theme_bw(base_size = 9) +
@@ -81,7 +81,7 @@ p.sed = ggplot(mean_BB, aes(date, sed_mean * 100, fill = month)) +
   geom_point(position = position_jitter(width = 0.2, height = 0.1), size = 1.5, shape = 21, stroke = 0.2) + 
   scale_fill_manual(values = c('#238a9e','#4ea35e','#d9d138','#eba534','#eb4034','#853939')) +
   facet_wrap(vars(lake), nrow = 1) + 
-  xlim(as.Date('2016-10-01'), as.Date('2025-02-01')) +
+  xlim(as.Date('1998-10-01'), as.Date('2027-02-01')) +
   xlab("Date") + 
   ylab("Sediment Abundance (%)") + 
   theme_bw(base_size = 9) +
@@ -94,7 +94,7 @@ p.albedo = ggplot(mean_BB, aes(date, albedo.predict.wholelake, fill = month)) +
   geom_point(position = position_jitter(width = 0.2, height = 0.1), size = 1.5, shape = 21, stroke = 0.2) + 
   scale_fill_manual(values = c('#238a9e','#4ea35e','#d9d138','#eba534','#eb4034','#853939')) +
   facet_wrap(vars(lake), nrow = 1) + 
-  xlim(as.Date('2016-10-01'), as.Date('2025-02-01')) +
+  xlim(as.Date('1998-10-01'), as.Date('2027-02-01')) +
   xlab("Date") + 
   ylab("Estimated Albedo") + 
   theme_bw(base_size = 9) +
@@ -107,7 +107,7 @@ ggplot(mean_BB, aes(date, albedo.predict.bb, fill = month)) +
   geom_point(position = position_jitter(width = 0.2, height = 0.1), size = 1.5, shape = 21, stroke = 0.2) + 
   scale_fill_manual(values = c('#238a9e','#4ea35e','#d9d138','#eba534','#eb4034','#853939')) +
   facet_wrap(vars(lake), nrow = 1) + 
-  xlim(as.Date('2016-10-01'), as.Date('2025-02-01')) +
+  xlim(as.Date('1998-10-01'), as.Date('2027-02-01')) +
   xlab("Date") + 
   ylab("Estimated Albedo") + 
   theme_bw(base_size = 9) +
